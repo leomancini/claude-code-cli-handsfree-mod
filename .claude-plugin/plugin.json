@@ -1,0 +1,6 @@
+{
+  "name": "handsfree",
+  "version": "0.1.0",
+  "description": "Hands-free voice mode: speak your prompts, hear the replies read aloud. /handsfree turns it on and off.",
+  "types": "./types/index.d.ts"
+}

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>claude-code.mod.handsfree.listen</string>
+	<key>CFBundleName</key>
+	<string>handsfree-listen</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>The handsfree mod listens for the prompts you speak to Claude Code.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>The handsfree mod turns the prompts you speak into text for Claude Code.</string>
+</dict>
+</plist>
