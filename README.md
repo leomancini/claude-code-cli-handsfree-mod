@@ -2,14 +2,14 @@
 
 A mod for Claude Code that adds a fully hands-free voice mode: speak your prompts without touching the keyboard, and hear the replies read aloud.
 
-- **Speak to send.** Talk, then pause. After about 1.2 seconds of silence, what you said is sent as your prompt. Transcription runs on your Mac with the system speech recognizer.
+- **Speak to send.** Talk, then pause. After about 1.2 seconds of silence, what you said is sent as your prompt. Transcription runs on your Mac with the system speech recognizer; nothing is sent to a server.
 - **Hear the reply.** Claude is asked to open each answer with one plain sentence, and that first line is what gets spoken. The rest of the answer stays on screen.
 - **Talk over it.** The listener cancels the sound of your speakers, so you can interrupt the voice by speaking; what you say becomes your next prompt.
 
 ## Requirements
 
 - macOS on Apple silicon or Intel, with Xcode's command line tools (`xcode-select --install`). The listener is a small Swift program the mod builds the first time you turn it on.
-- Dictation turned on: System Settings > Keyboard > Dictation.
+- On macOS 26 and later the mod uses the system's newer on-device recognizer (SpeechAnalyzer). On older versions, or with `/handsfree recognizer classic`, it uses the classic one, which needs Dictation turned on: System Settings > Keyboard > Dictation.
 - Microphone and Speech Recognition allowed for your terminal app. macOS asks the first time.
 
 ## Install
@@ -42,6 +42,7 @@ Type `/handsfree` to turn it on. It stays on across sessions until you turn it o
 | `/handsfree quiet` / `speak` | Stop or resume reading replies aloud |
 | `/handsfree voice <name>` | Use an installed system voice (`say -v ?` lists them) |
 | `/handsfree pause <seconds>` | How long a silence ends an utterance |
+| `/handsfree recognizer new` / `classic` | Which system speech recognizer transcribes |
 | `/handsfree echo on` / `off` | Echo cancellation; off means only "stop" interrupts the voice |
 
 | Spoken | What it does |

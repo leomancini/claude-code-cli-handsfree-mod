@@ -93,8 +93,33 @@ let isQuiet = false
 let isFull = false
 /** The listener cancels the speakers' sound, so talking over the voice works. */
 let hasEchoCancel = true
+/** Use SFSpeechRecognizer even where the newer SpeechAnalyzer is there. */
+let isClassic = false
 /** The reading the person talked over: what they said then is theirs, kept. */
 let talkedOver: AbortController | undefined
+/** The words of what the voice is reading, or has just read. */
+let spoken = new Set<string>()
+/** Until when what is heard may still be the voice's own tail. */
+let echoUntil = 0
+
+/**
+ * Whether what was heard is the voice itself coming back through the
+ * microphone: echo cancellation lets the first words of a reading through,
+ * and they must never be sent as the person's prompt. Heard while the voice
+ * reads or just after, with most of its words among those being read.
+ */
+const isEcho = (words: string): boolean => {
+  const isReading = speech !== undefined && !speech.signal.aborted
+
+  if (!isReading && Date.now() >= echoUntil) {
+    return false
+  }
+
+  const heard = words.split(' ').filter(word => word !== '')
+  const known = heard.filter(word => spoken.has(word)).length
+
+  return heard.length > 0 && known / heard.length >= 0.7
+}
 let voice: string | undefined
 let silence = 1.2
 
@@ -129,6 +154,12 @@ const say = async ($: Engine, text: string) => {
 
   speech?.abort()
   const stop = new AbortController()
+  if (speaking === 0) {
+    spoken = new Set()
+  }
+  for (const word of normalize(text).split(' ')) {
+    spoken.add(word)
+  }
   speech = stop
   speaking += 1
   await show($, 'speaking')
@@ -155,6 +186,9 @@ const say = async ($: Engine, text: string) => {
       speech = undefined
     }
     if (speaking === 0) {
+      // The recognizer trails the sound: the reading's last words may still
+      // arrive for a moment.
+      echoUntil = Date.now() + 3000
       if (talkedOver !== stop) {
         // Let the room go quiet, then drop what the microphone heard of the
         // voice itself.
@@ -187,26 +221,35 @@ const build = async ($: Engine): Promise<string> => {
   }
 
   await show($, 'starting', 'building the listener (once)')
-  const built = await $.process.run(
-    [
-      '/usr/bin/swiftc',
-      '-O',
-      '-swift-version',
-      '5',
-      source,
-      '-o',
-      binary,
-      '-Xlinker',
-      '-sectcreate',
-      '-Xlinker',
-      '__TEXT',
-      '-Xlinker',
-      '__info_plist',
-      '-Xlinker',
-      plist,
-    ],
-    { timeoutMs: 300_000 },
-  )
+  const compile = (flags: readonly string[]) =>
+    $.process.run(
+      [
+        '/usr/bin/swiftc',
+        '-O',
+        '-swift-version',
+        '5',
+        ...flags,
+        source,
+        '-o',
+        binary,
+        '-Xlinker',
+        '-sectcreate',
+        '-Xlinker',
+        '__TEXT',
+        '-Xlinker',
+        '__info_plist',
+        '-Xlinker',
+        plist,
+      ],
+      { timeoutMs: 300_000 },
+    )
+
+  // With the system's newer recognizer where this Mac's SDK has it (macOS
+  // 26), else with the classic one alone.
+  let built = await compile(['-D', 'ANALYZER'])
+  if (built.exitCode !== 0) {
+    built = await compile([])
+  }
 
   if (built.exitCode !== 0) {
     throw new Error(
@@ -320,6 +363,10 @@ const hear = async ($: Engine, text: string) => {
   if (speech !== undefined && !speech.signal.aborted) {
     const isStop = /\b(stop|quiet|be quiet|shut up|enough|skip)$/.test(words)
 
+    if (!isStop && isEcho(words)) {
+      return
+    }
+
     if (!hasEchoCancel) {
       // Without echo cancellation what is heard while the voice reads is
       // mostly the voice itself: only a word to stop it counts.
@@ -335,6 +382,10 @@ const hear = async ($: Engine, text: string) => {
     if (isStop) {
       return
     }
+  }
+
+  if (isEcho(words)) {
+    return
   }
 
   if (isPaused) {
@@ -398,7 +449,12 @@ const onLine = async ($: Engine, line: string) => {
 
       if (isStop) {
         speech.abort()
-      } else if (hasEchoCancel && !isPaused && words.split(' ').length >= 2) {
+      } else if (
+        hasEchoCancel &&
+        !isPaused &&
+        words.split(' ').length >= 2 &&
+        !isEcho(words)
+      ) {
         // Two words over the voice: the person has the floor. Their
         // utterance goes on and is sent when they pause.
         talkedOver = speech
@@ -410,6 +466,8 @@ const onLine = async ($: Engine, line: string) => {
     }
   } else if (event.t === 'final' && typeof event.text === 'string') {
     await hear($, event.text)
+  } else if (event.t === 'note') {
+    $.ui.toast(`handsfree: ${event.message ?? ''}`)
   } else if (event.t === 'error') {
     await show($, 'error', event.message ?? 'the listener failed')
     $.ui.toast(`handsfree: ${event.message ?? 'the listener failed'}`)
@@ -437,6 +495,7 @@ const listen = async ($: Engine) => {
         '--silence',
         String(silence),
         ...(hasEchoCancel ? ['--echo-cancel'] : []),
+        ...(isClassic ? ['--classic'] : []),
       ],
     })
     if (mine !== run) {
@@ -507,13 +566,14 @@ export const register: Register = on => {
     await $.command.register({
       name: 'handsfree',
       description:
-        'Hands-free voice mode: speak prompts, hear replies. on | off | status | brief | full | echo on/off | quiet | speak | voice <name> | pause <seconds>',
-      argumentHint: '[on|off|status|brief|full|echo on/off|quiet|speak|voice <name>|pause <seconds>]',
+        'Hands-free voice mode: speak prompts, hear replies. on | off | status | brief | full | echo on/off | recognizer new/classic | quiet | speak | voice <name> | pause <seconds>',
+      argumentHint: '[on|off|status|brief|full|echo on/off|recognizer new/classic|quiet|speak|voice <name>|pause <seconds>]',
     })
 
     isQuiet = (await $.store.get('quiet')) === true
     isFull = (await $.store.get('full')) === true
     hasEchoCancel = (await $.store.get('echo')) !== false
+    isClassic = (await $.store.get('classic')) === true
     const storedVoice = await $.store.get('voice')
     voice =
       typeof storedVoice === 'string' && storedVoice !== ''
@@ -570,6 +630,16 @@ export const register: Register = on => {
             : 'Echo cancellation is off: only "stop" interrupts the voice.',
         }
       }
+      case 'recognizer': {
+        isClassic = /^classic\b/i.test(value)
+        await $.store.set('classic', isClassic)
+        await restart($)
+        return {
+          text: isClassic
+            ? "Using the classic recognizer (it needs Dictation turned on)."
+            : "Using the system's newer recognizer where this Mac has it (macOS 26 and later).",
+        }
+      }
       case 'full':
         isFull = true
         await $.store.set('full', true)
@@ -603,7 +673,7 @@ export const register: Register = on => {
       }
       default:
         return {
-          text: 'Usage: /handsfree [on|off|status|brief|full|echo on/off|quiet|speak|voice <name>|pause <seconds>]',
+          text: 'Usage: /handsfree [on|off|status|brief|full|echo on/off|recognizer new/classic|quiet|speak|voice <name>|pause <seconds>]',
         }
     }
   })
