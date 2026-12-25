@@ -1,5 +1,6 @@
 {
-  "name": "leo-mods",
-  "owner": { "name": "Leo" },
+  "name": "leomancini",
+  "owner": { "name": "Leo Mancini" },
+  "metadata": { "description": "Claude Code mods by Leo Mancini." },
   "plugins": [{ "name": "handsfree", "source": "./" }]
 }
