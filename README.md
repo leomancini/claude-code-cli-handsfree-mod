@@ -1,4 +1,4 @@
-# handsfree
+# Claude Code CLI Hands-Free Mod
 
 A mod for Claude Code that adds a fully hands-free voice mode: speak your prompts without touching the keyboard, and hear the replies read aloud.
 
@@ -17,7 +17,7 @@ A mod for Claude Code that adds a fully hands-free voice mode: speak your prompt
 At the prompt of a terminal session:
 
 ```
-/plugin install handsfree --marketplace leomancini/claude-handsfree-mod
+/plugin install handsfree --marketplace leomancini/claude-code-cli-handsfree-mod
 ```
 
 Answer `y` to add the marketplace, then choose a scope (user scope loads it in every session).
@@ -25,10 +25,10 @@ Answer `y` to add the marketplace, then choose a scope (user scope loads it in e
 From a shell:
 
 ```
-claude plugin install handsfree --marketplace leomancini/claude-handsfree-mod
+claude plugin install handsfree --marketplace leomancini/claude-code-cli-handsfree-mod
 ```
 
-In the desktop app, where `/plugin` does not run: click + next to the prompt box, then Plugins, Add marketplace with `leomancini/claude-handsfree-mod`, then Add plugin.
+In the desktop app, where `/plugin` does not run: click + next to the prompt box, then Plugins, Add marketplace with `leomancini/claude-code-cli-handsfree-mod`, then Add plugin.
 
 ## Use
 
