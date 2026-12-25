@@ -99,8 +99,38 @@ let isClassic = false
 let talkedOver: AbortController | undefined
 /** The words of what the voice is reading, or has just read. */
 let spoken = new Set<string>()
+/** The same words in the order read, to find a run of them in what is heard. */
+let spokenList: string[] = []
 /** Until when what is heard may still be the voice's own tail. */
 let echoUntil = 0
+/** An utterance is under way (a partial came, its final has not). */
+let isMidUtterance = false
+/** The utterance under way began while the voice read, or just after. */
+let beganOverVoice = false
+
+/**
+ * What the person said of an utterance that began over the voice: the words
+ * at its head that are a run of what was being read are the voice's own,
+ * let through before echo cancellation caught up, and are taken off. One
+ * word alone counts only among the reading's first three.
+ */
+const stripEcho = (text: string): string => {
+  const tokens = text.split(/\s+/).filter(token => normalize(token) !== '')
+  const words = tokens.map(normalize)
+  let run = 0
+
+  for (let start = 0; start < spokenList.length; start += 1) {
+    let length = 0
+    while (length < words.length && spokenList[start + length] === words[length]) {
+      length += 1
+    }
+    if (length > run && (length >= 2 || start < 3)) {
+      run = length
+    }
+  }
+
+  return tokens.slice(run).join(' ')
+}
 
 /**
  * Whether what was heard is the voice itself coming back through the
@@ -156,9 +186,11 @@ const say = async ($: Engine, text: string) => {
   const stop = new AbortController()
   if (speaking === 0) {
     spoken = new Set()
+    spokenList = []
   }
   for (const word of normalize(text).split(' ')) {
     spoken.add(word)
+    spokenList.push(word)
   }
   speech = stop
   speaking += 1
@@ -189,11 +221,14 @@ const say = async ($: Engine, text: string) => {
       // The recognizer trails the sound: the reading's last words may still
       // arrive for a moment.
       echoUntil = Date.now() + 3000
-      if (talkedOver !== stop) {
-        // Let the room go quiet, then drop what the microphone heard of the
-        // voice itself.
+      if (talkedOver !== stop && !hasEchoCancel) {
+        // Without echo cancellation the microphone heard the voice itself:
+        // let the room go quiet, then drop it. (With it nothing is dropped,
+        // or a quick answer would lose its first words: what little of the
+        // voice gets through is taken off the words instead.)
         await $.clock.sleep(300).catch(() => {})
         if (child !== undefined) {
+          isMidUtterance = false
           await $.process.send({ token: child, text: 'reset\n' }).catch(() => {})
         }
       }
@@ -353,8 +388,12 @@ const disable = async ($: Engine, isSpoken: boolean) => {
 }
 
 /** One utterance, ended by a pause. */
-const hear = async ($: Engine, text: string) => {
+const hear = async ($: Engine, raw: string) => {
+  const text = beganOverVoice ? stripEcho(raw) : raw
   const words = normalize(text)
+
+  isMidUtterance = false
+  beganOverVoice = false
 
   if (words === '') {
     return
@@ -443,8 +482,13 @@ const onLine = async ($: Engine, line: string) => {
   if (event.t === 'ready') {
     await show($, resting())
   } else if (event.t === 'partial' && typeof event.text === 'string') {
+    if (!isMidUtterance) {
+      isMidUtterance = true
+      beganOverVoice =
+        (speech !== undefined && !speech.signal.aborted) || Date.now() < echoUntil
+    }
     if (speech !== undefined && !speech.signal.aborted) {
-      const words = normalize(event.text)
+      const words = normalize(stripEcho(event.text))
       const isStop = /\b(stop|be quiet|shut up)$/.test(words)
 
       if (isStop) {
@@ -453,7 +497,7 @@ const onLine = async ($: Engine, line: string) => {
         hasEchoCancel &&
         !isPaused &&
         words.split(' ').length >= 2 &&
-        !isEcho(words)
+        !isEcho(normalize(event.text))
       ) {
         // Two words over the voice: the person has the floor. Their
         // utterance goes on and is sent when they pause.
